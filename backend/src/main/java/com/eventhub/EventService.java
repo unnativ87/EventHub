@@ -112,9 +112,14 @@ public class EventService {
 
 	@Transactional
 	public Registration register(String slug, JsonNode body) {
-		Event initial = publicEvent(slug);
-		Event e = events.locked(initial.id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-		require(e.published && !e.closed, "Registration closed");
+//		Event initial = publicEvent(slug);
+		Event e = events.lockedBySlug(slug)
+			    .orElseThrow(() ->
+			        new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+			if (!e.published) {
+			    throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+			}		require(e.published && !e.closed, "Registration closed");
 		JsonNode c = config(e);
 		LocalDate now = LocalDate.now(ZoneId.of("Asia/Kolkata"));
 		require(!now.isBefore(LocalDate.parse(c.path("registrationStart").asText()))
