@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import ConfirmModal from "../components/ConfirmModal.jsx";
 import Editor from "./Editor.jsx";
 import Participants from "./Participants.jsx";
 import { api } from "../services/api.js";
@@ -17,6 +18,9 @@ export default function Dashboard({ logout }) {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [dialogError, setDialogError] = useState("");
+  const [copyUrl, setCopyUrl] = useState("");
 
   const organization = sessionStorage.getItem("name") || "Organization";
 
@@ -82,24 +86,20 @@ export default function Dashboard({ logout }) {
   async function action(event, operation) {
     if (busy) return;
 
-    if (
-      operation === "delete" &&
-      !confirm("Delete this event and all its registrations?")
-    ) {
-      return;
-    }
-
     setBusy(true);
+    setDialogError("");
     setError("");
     setNotice("");
 
     try {
       await api(`/events/${event.id}/${operation}`, "POST");
 
+      if (operation === "delete") setDeleteTarget(null);
       await load();
-      setNotice("Event updated successfully.");
+      setNotice(operation === "delete" ? "Event deleted successfully." : "Event updated successfully.");
     } catch (err) {
-      setError(err.message);
+      if (operation === "delete") setDialogError(err.message);
+      else setError(err.message);
     } finally {
       setBusy(false);
     }
@@ -112,7 +112,7 @@ export default function Dashboard({ logout }) {
       await navigator.clipboard.writeText(url);
       setNotice("Public event link copied.");
     } catch {
-      window.prompt("Copy this event link:", url);
+      setCopyUrl(url);
     }
   }
 
@@ -266,7 +266,7 @@ export default function Dashboard({ logout }) {
             <button
               className="danger"
               disabled={busy}
-              onClick={() => action(event, "delete")}
+              onClick={() => { setDialogError(""); setDeleteTarget(event); }}
             >
               Delete
             </button>
@@ -333,6 +333,16 @@ export default function Dashboard({ logout }) {
 
   return (
     <div className="workspace">
+      {deleteTarget && <ConfirmModal title="Delete event?" busy={busy} error={dialogError}
+        onClose={() => setDeleteTarget(null)} onConfirm={() => action(deleteTarget, "delete")}>
+        <p>Are you sure you want to delete <strong>{deleteTarget.config.name}</strong>?</p>
+        <p className="eh-delete-warning">This event and all {deleteTarget.registered} associated registrations will be permanently deleted. This action cannot be undone.</p>
+      </ConfirmModal>}
+      {copyUrl && <ConfirmModal title="Copy public event link" onClose={() => setCopyUrl("")}>
+        <p>Clipboard access is unavailable. Select and copy the link below.</p>
+        <input aria-label="Public event link" readOnly value={copyUrl} onFocus={(e) => e.target.select()} />
+      </ConfirmModal>}
+
       <aside className={`sidebar ${menuOpen ? "expanded" : ""}`}>
         <div className="sidebar-brand">
           <span className="brand-icon">E</span>
